@@ -1,0 +1,179 @@
+name: SymPad Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['sympad-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            triple: x86_64-w64-mingw32
+            out: SymPad.exe
+            fmt: PE32+ x64
+          - arch: x86
+            triple: i686-w64-mingw32
+            out: SymPad32.exe
+            fmt: PE32 i386
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install mingw-w64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 g++-mingw-w64-i686 g++-mingw-w64-x86-64
+
+      - name: Build ${{ matrix.out }}
+        working-directory: .
+        run: |
+          set -e
+          ${{ matrix.triple }}-windres app.rc -O coff -o app.res.o
+          ${{ matrix.triple }}-g++ -O2 -std=c++17 -municode -mwindows -w \
+            sympad.cpp app.res.o -o ${{ matrix.out }} \
+            -static -static-libgcc -static-libstdc++ \
+            -ld2d1 -ldwrite -lcomctl32 -lgdi32 -luser32 -lole32
+          ls -l ${{ matrix.out }}
+          sha256sum ${{ matrix.out }}
+
+      - name: Verify binary
+        working-directory: .
+        run: |
+          set -e
+          echo "--- file ---"
+          file ${{ matrix.out }}
+          echo "--- imported DLLs ---"
+          ${{ matrix.triple }}-objdump -p ${{ matrix.out }} | grep -i 'DLL Name' | sort -u
+          echo "--- static-link check ---"
+          if ${{ matrix.triple }}-objdump -p ${{ matrix.out }} \
+              | grep -iE 'DLL Name: (libstdc\+\+|libgcc_s|libwinpthread)'; then
+            echo "::error::static link failed - runtime DLL import present"
+            exit 1
+          fi
+          echo "ok: no external runtime DLL"
+          echo "--- resources ---"
+          ${{ matrix.triple }}-objdump -h ${{ matrix.out }} | grep -E '\.rsrc' || true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SymPad-${{ matrix.arch }}
+          path: ${{ matrix.out }}
+          if-no-files-found: error
+
+  verify:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            msystem: MINGW64
+            pkg: mingw-w64-x86_64-gcc
+            out: SymPad.exe
+          - arch: x86
+            msystem: MINGW32
+            pkg: mingw-w64-i686-gcc
+            out: SymPad32.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSYS2 (${{ matrix.msystem }})
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: false
+          install: ${{ matrix.pkg }}
+
+      - name: Build ${{ matrix.out }} (Windows)
+        shell: msys2 {0}
+        run: |
+          set -e
+          windres app.rc -O coff -o app.res.o
+          g++ -O2 -std=c++17 -municode -mwindows -w \
+            sympad.cpp app.res.o -o ${{ matrix.out }} \
+            -static -static-libgcc -static-libstdc++ \
+            -ld2d1 -ldwrite -lcomctl32 -lgdi32 -luser32 -lole32
+          ls -l ${{ matrix.out }}
+
+      - name: Run self-test (${{ matrix.arch }})
+        shell: pwsh
+        run: |
+          $dir = $PWD
+          $p = Start-Process -FilePath (Join-Path $dir '${{ matrix.out }}') -ArgumentList '--selftest' -WorkingDirectory $dir -Wait -PassThru
+          $rep = Join-Path $dir 'sympad_selftest.txt'
+          if (Test-Path $rep) { Get-Content $rep -Encoding UTF8 } else { Write-Error 'self-test report missing' }
+          Write-Host "exit=$($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Write-Error 'self-test failed'; exit 1 }
+
+      - name: Upload self-test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sympad-selftest-${{ matrix.arch }}
+          path: sympad_selftest.txt
+          if-no-files-found: warn
+
+  release:
+    needs: [build, verify]
+    if: startsWith(github.ref, 'refs/tags/sympad-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: SymPad-*
+          path: dist
+          merge-multiple: true
+
+      - name: Inspect assets
+        run: ls -l dist && sha256sum dist/*
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          SHA_FULL: ${{ github.sha }}
+        run: |
+          set -e
+          VER="${TAG#sympad-}"
+          SHA64=$(sha256sum dist/SymPad.exe | cut -d' ' -f1)
+          SIZE64=$(numfmt --grouping $(stat -c%s dist/SymPad.exe))
+          SHA32=$(sha256sum dist/SymPad32.exe | cut -d' ' -f1)
+          SIZE32=$(numfmt --grouping $(stat -c%s dist/SymPad32.exe))
+          {
+            echo "## SymPad ${VER}"
+            echo ""
+            echo "특수기호·이모티콘 스탠드얼론 입력기. Win32 + Direct2D + DirectWrite, 외부 런타임 의존성 없음."
+            echo ""
+            echo "| 파일 | 형식 | 크기 | SHA-256 |"
+            echo "|---|---|---|---|"
+            echo "| \`SymPad.exe\` | PE32+ x64 | ${SIZE64} bytes | \`${SHA64}\` |"
+            echo "| \`SymPad32.exe\` | PE32 i386 | ${SIZE32} bytes | \`${SHA32}\` |"
+            echo ""
+            echo "둘 다 mingw-w64 정적 링크(libstdc++/libgcc/libwinpthread 미참조), GUI subsystem."
+            echo "64비트 윈도우에서는 둘 다 실행되고, 32비트 윈도우에서는 \`SymPad32.exe\`를 쓰면 됩니다."
+            echo ""
+            echo "### 실행"
+            echo ""
+            echo "내려받아 바로 실행. 설치·재배포 런타임 불필요. 상태는 \`%APPDATA%\\SymPad\\state.dat\`에 저장됩니다."
+            echo ""
+            echo "커밋 \`${SHA_FULL}\`"
+          } > notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/SymPad.exe dist/SymPad32.exe --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/SymPad.exe dist/SymPad32.exe \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "SymPad ${VER}" \
+              --notes-file notes.md
+          fi
