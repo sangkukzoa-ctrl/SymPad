@@ -614,13 +614,45 @@ x86 자산이 1,110,593 bytes로, 검증 단계에서 MSYS2 `MINGW32`로 만든 
 
 ### 14-9. 공개 배포 경로
 
-`ChatHub_Brain`은 비공개 리포라 릴리스 자산에 익명 접근이 안 된다(404).
-그래서 공개 리포 `sangkukzoa-ctrl/assets`에 고정 주소 릴리스를 따로 만들었다.
+정본 리포는 공개 `sangkukzoa-ctrl/SymPad`다. 고정 주소 릴리스도 이 리포의 `sympad` 태그에 있다.
 Siman의 `siman-beta` 태그와 같은 방식이다.
 
-- 릴리스 페이지: `https://github.com/sangkukzoa-ctrl/assets/releases/tag/sympad`
-- `https://github.com/sangkukzoa-ctrl/assets/releases/download/sympad/SymPad.exe`
-- `https://github.com/sangkukzoa-ctrl/assets/releases/download/sympad/SymPad32.exe`
+- 릴리스 페이지: `https://github.com/sangkukzoa-ctrl/SymPad/releases/tag/sympad`
+- `https://github.com/sangkukzoa-ctrl/SymPad/releases/download/sympad/SymPad.exe`
+- `https://github.com/sangkukzoa-ctrl/SymPad/releases/download/sympad/SymPad32.exe`
 
 버전이 올라가도 주소는 그대로 두고 자산만 `--clobber`로 교체한다.
-익명 다운로드 실측 완료(200, 바이트 수·SHA-256 일치).
+익명 다운로드 실측 완료(2026-12-17, 200, 바이트 수·SHA-256 일치).
+
+구 `sangkukzoa-ctrl/assets`(현 `assets-human-only`)의 동일 태그 릴리스는 블로그 링크가
+아직 옛 주소를 가리켜 남아 있다. 링크 교체 확인 후 삭제한다.
+
+### 15. 단일 리포 일원화 점검 (2026-12-17)
+
+SymPad 작업공간이 `sangkukzoa-ctrl/SymPad` 하나로 충분한지, 구 `assets-human-only`에
+잔재가 남았는지 실측했다.
+
+**SymPad 리포 자체 점검**
+
+- 루트 6항목: `sympad.cpp`(128,855) `app.rc`(816) `app.manifest`(958) `icon.ico`(18,796)
+  `TASKS.md` `.github/workflows/sympad-build.yml`(6,233). README는 없다.
+- 브랜치 1개(`main`), 태그 1개(`sympad`), 릴리스 1개(`sympad`, 자산 2개).
+- 워크플로는 루트 기준 경로로 완결됐다. x64(`x86_64-w64-mingw32`)·x86(`i686-w64-mingw32`)
+  매트릭스 빌드 → 정적 링크 검증 → Windows 러너 자체검증 → 태그 릴리스. 외부 참조 없음.
+- `app.rc`·`app.manifest` 모두 `2.3.2.0`. 태그 `sympad` 커밋 `7a95c865` = main HEAD.
+- CI 실행 이력 1회(run #1, 2026-12-15, success). 이관 직후 빌드 1회분이다.
+
+**구 `assets-human-only` 잔재**
+
+- 릴리스 `sympad`(id 475081553, 자산 `SymPad.exe`·`SymPad32.exe`)와 태그 `sympad`만 남아 있다.
+  자산 sha256 digest는 SymPad 리포와 동일하다.
+- 브랜치 66개 중 sympad 관련 0건. main 루트 8항목에 sympad 파일 0건.
+- 코드 검색 `sympad repo:...` 결과 0건. 즉 릴리스·태그 외 잔재는 없다.
+
+**남은 결함: 고정 릴리스가 태그 푸시로 갱신되지 않는다**
+
+`sympad-build.yml`의 release 잡 조건은 `startsWith(github.ref, 'refs/tags/sympad-v')`이고
+트리거는 `tags: ['sympad-v*']`다. 그런데 고정 주소 릴리스의 태그는 `sympad`이므로
+`sympad-v2.3.3`을 푸시하면 새 릴리스가 하나 더 생기고, 블로그가 가리키는 `sympad` 릴리스는
+2.3.2에 머문다. 링크는 살아 있지만 내용이 구버전이 되는 조용한 실패다.
+해결은 트리거에 `sympad`를 추가하고 `VER` 계산에서 `sympad` 단독 태그를 처리하는 것이다.
