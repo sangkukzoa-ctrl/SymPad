@@ -138,9 +138,8 @@ jobs:
       - name: Inspect assets
         run: ls -l dist && sha256sum dist/*
 
-      - name: Publish release
+      - name: Write release notes
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
           SHA_FULL: ${{ github.sha }}
         run: |
@@ -169,11 +168,52 @@ jobs:
             echo ""
             echo "커밋 \`${SHA_FULL}\`"
           } > notes.md
+          cat notes.md
+
+      - name: Publish versioned release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -e
+          VER="${TAG#sympad-}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/SymPad.exe dist/SymPad32.exe --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --title "SymPad ${VER}" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+            echo "updated versioned release $TAG"
           else
             gh release create "$TAG" dist/SymPad.exe dist/SymPad32.exe \
               --repo "$GITHUB_REPOSITORY" \
               --title "SymPad ${VER}" \
               --notes-file notes.md
+            echo "created versioned release $TAG"
+          fi
+
+      - name: Refresh fixed release (sympad)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA_FULL: ${{ github.sha }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -e
+          VER="${TAG#sympad-}"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/sympad" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/sympad" \
+              -f sha="$SHA_FULL" -F force=true >/dev/null
+            echo "moved tag sympad -> $SHA_FULL"
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/sympad" -f sha="$SHA_FULL" >/dev/null
+            echo "created tag sympad -> $SHA_FULL"
+          fi
+          if gh release view sympad --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload sympad dist/SymPad.exe dist/SymPad32.exe --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit sympad --title "SymPad ${VER}" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+            echo "updated fixed release sympad"
+          else
+            gh release create sympad dist/SymPad.exe dist/SymPad32.exe \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "SymPad ${VER}" \
+              --notes-file notes.md
+            echo "created fixed release sympad"
           fi

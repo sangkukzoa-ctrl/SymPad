@@ -649,10 +649,17 @@ SymPad 작업공간이 `sangkukzoa-ctrl/SymPad` 하나로 충분한지, 구 `ass
 - 브랜치 66개 중 sympad 관련 0건. main 루트 8항목에 sympad 파일 0건.
 - 코드 검색 `sympad repo:...` 결과 0건. 즉 릴리스·태그 외 잔재는 없다.
 
-**남은 결함: 고정 릴리스가 태그 푸시로 갱신되지 않는다**
+**해결: 고정 릴리스가 태그 푸시로 함께 갱신된다 (v2.3.3)**
 
-`sympad-build.yml`의 release 잡 조건은 `startsWith(github.ref, 'refs/tags/sympad-v')`이고
-트리거는 `tags: ['sympad-v*']`다. 그런데 고정 주소 릴리스의 태그는 `sympad`이므로
-`sympad-v2.3.3`을 푸시하면 새 릴리스가 하나 더 생기고, 블로그가 가리키는 `sympad` 릴리스는
-2.3.2에 머문다. 링크는 살아 있지만 내용이 구버전이 되는 조용한 실패다.
-해결은 트리거에 `sympad`를 추가하고 `VER` 계산에서 `sympad` 단독 태그를 처리하는 것이다.
+원래 release 잡은 `sympad-v*` 태그에서만 돌고 고정 주소 릴리스의 태그는 `sympad`라서,
+`sympad-v2.3.3`을 푸시하면 새 릴리스만 생기고 블로그가 가리키는 `sympad` 릴리스는 2.3.2에
+머무는 조용한 실패가 있었다. release 잡을 두 단계로 나눠 고쳤다.
+
+- `Publish versioned release`: `sympad-v*` 릴리스를 생성하거나 `--clobber`로 갱신한다.
+- `Refresh fixed release (sympad)`: `sympad` 태그를 이번 커밋으로 강제 이동하고
+  (`PATCH /git/refs/tags/sympad`, 없으면 생성), 같은 자산을 `sympad` 릴리스에 `--clobber`로
+  올린 뒤 노트를 갱신한다. 릴리스가 없으면 새로 만든다.
+
+트리거는 `sympad-v*` 하나만 둔다. 고정 태그를 옮길 때 발생하는 `refs/tags/sympad` 푸시 이벤트는
+이 패턴에 걸리지 않으므로 재실행 루프가 생기지 않는다. 노트 생성은 별도 스텝으로 분리해
+두 릴리스가 같은 `notes.md`를 공유한다.
