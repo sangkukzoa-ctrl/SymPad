@@ -663,3 +663,13 @@ SymPad 작업공간이 `sangkukzoa-ctrl/SymPad` 하나로 충분한지, 구 `ass
 트리거는 `sympad-v*` 하나만 둔다. 고정 태그를 옮길 때 발생하는 `refs/tags/sympad` 푸시 이벤트는
 이 패턴에 걸리지 않으므로 재실행 루프가 생기지 않는다. 노트 생성은 별도 스텝으로 분리해
 두 릴리스가 같은 `notes.md`를 공유한다.
+
+**잔재 제거 완료 (2026-12-17)**
+
+- 구 `assets-human-only`의 릴리스 `sympad`(id 475081553)와 태그 `sympad`를 삭제했다(각 204).
+- 삭제 후 재점검: 릴리스 27건 중 sympad 0건, 태그 22건 중 0건, 브랜치 66개 중 0건,
+  main 루트 8항목 중 0건, 코드 검색 0건. 구 주소 `.../assets-human-only/releases/tag/sympad`는 404.
+- SymPad 리포의 `sympad-v2.3.3`·`sympad` 두 릴리스는 그대로다. 익명 다운로드 200,
+  1,135,126 / 1,110,593바이트, sha256 `e14bf22f…9108` / `607225c0…d299`.
+- 블로그 다운로드는 네이버 파일 업로드 경로를 쓴다. GitHub 링크 교체는 이관 대상이 아니다.
+  이로써 SymPad 관련 리포는 `sangkukzoa-ctrl/SymPad` 하나로 일원화됐다.
