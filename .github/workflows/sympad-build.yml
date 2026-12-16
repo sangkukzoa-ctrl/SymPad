@@ -146,9 +146,9 @@ jobs:
           set -e
           VER="${TAG#sympad-}"
           SHA64=$(sha256sum dist/SymPad.exe | cut -d' ' -f1)
-          SIZE64=$(numfmt --grouping $(stat -c%s dist/SymPad.exe))
+          SIZE64=$(stat -c%s dist/SymPad.exe | sed -e :a -e 's/\(.*[0-9]\)\([0-9]\{3\}\)/\1,\2/;ta')
           SHA32=$(sha256sum dist/SymPad32.exe | cut -d' ' -f1)
-          SIZE32=$(numfmt --grouping $(stat -c%s dist/SymPad32.exe))
+          SIZE32=$(stat -c%s dist/SymPad32.exe | sed -e :a -e 's/\(.*[0-9]\)\([0-9]\{3\}\)/\1,\2/;ta')
           {
             echo "## SymPad ${VER}"
             echo ""
@@ -206,14 +206,19 @@ jobs:
               -f ref="refs/tags/sympad" -f sha="$SHA_FULL" >/dev/null
             echo "created tag sympad -> $SHA_FULL"
           fi
+          {
+            cat notes.md
+            echo ""
+            echo "> 이 릴리스의 주소는 고정입니다. 버전이 올라가도 같은 주소에서 최신 빌드를 받습니다."
+          } > notes-fixed.md
           if gh release view sympad --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload sympad dist/SymPad.exe dist/SymPad32.exe --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit sympad --title "SymPad ${VER}" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+            gh release edit sympad --title "SymPad ${VER}" --notes-file notes-fixed.md --repo "$GITHUB_REPOSITORY"
             echo "updated fixed release sympad"
           else
             gh release create sympad dist/SymPad.exe dist/SymPad32.exe \
               --repo "$GITHUB_REPOSITORY" \
               --title "SymPad ${VER}" \
-              --notes-file notes.md
+              --notes-file notes-fixed.md
             echo "created fixed release sympad"
           fi
